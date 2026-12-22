@@ -9,7 +9,10 @@ import java.util.Properties;
 
 /** Settings from config/incursion.properties. Read again at the start of every round. */
 public record Config(int roundSeconds, int riftOpenPercent, int destroyPercent, boolean coreEnabled,
-		int radiusChunks, int depth, int height, boolean mirrorPlanetB, boolean disconnectOnImpact) {
+		int radiusChunks, int depth, int height, boolean mirrorPlanetB, boolean disconnectOnImpact,
+		boolean skyPlanet, int skyPlanetRadius, int skyDetail, int orbitsPerRound, boolean screenShake) {
+
+	private static final int SETTINGS = 14;
 
 	public static Config load(Path file) throws IOException {
 		Properties p = new Properties();
@@ -25,8 +28,14 @@ public record Config(int roundSeconds, int riftOpenPercent, int destroyPercent, 
 				number(p, "depth", 32, 16, 64),
 				number(p, "height", 48, 16, 128),
 				bool(p, "mirrorPlanetB", true),
-				bool(p, "disconnectOnImpact", true));
-		if (!Files.exists(file)) c.save(file);
+				bool(p, "disconnectOnImpact", true),
+				bool(p, "skyPlanet", true),
+				number(p, "skyPlanetRadius", 16, 6, 32),
+				number(p, "skyDetail", 16, 8, 24),
+				number(p, "orbitsPerRound", 4, 0, 40),
+				bool(p, "screenShake", true));
+		// Also adds settings that are new since the file was made, and keeps the player's own values.
+		if (p.size() < SETTINGS) c.save(file);
 		return c;
 	}
 
@@ -52,8 +61,19 @@ public record Config(int roundSeconds, int riftOpenPercent, int destroyPercent, 
 					mirrorPlanetB=%b
 					# Kick players after an impact. The single-player host is not kicked
 					disconnectOnImpact=%b
+					# Show the other planet in the sky. Turn this off if the game lags
+					skyPlanet=%b
+					# Size of the planet in the sky, 6 to 32
+					skyPlanetRadius=%d
+					# How detailed it is, 8 to 24. Higher looks better but is slower
+					skyDetail=%d
+					# How many times it circles you in one round, 0 to 40
+					orbitsPerRound=%d
+					# Shake the screen during an impact
+					screenShake=%b
 					""".formatted(roundSeconds, riftOpenPercent, destroyPercent, coreEnabled,
-					radiusChunks, depth, height, mirrorPlanetB, disconnectOnImpact));
+					radiusChunks, depth, height, mirrorPlanetB, disconnectOnImpact,
+					skyPlanet, skyPlanetRadius, skyDetail, orbitsPerRound, screenShake));
 		}
 	}
 

@@ -6,6 +6,7 @@ import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import dev.incursion.core.Config;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
+import net.fabricmc.fabric.api.entity.event.v1.EntitySleepEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
@@ -42,6 +43,9 @@ public final class IncursionMod implements ModInitializer {
 		CommandRegistrationCallback.EVENT.register((dispatcher, registries, environment) ->
 				dispatcher.register(commands()));
 		ServerTickEvents.END_SERVER_TICK.register(IncursionMod::tick);
+		// A bed on a planet must not replace a player's real respawn point.
+		EntitySleepEvents.ALLOW_SETTING_SPAWN.register((player, bed) ->
+				!player.level().dimension().equals(Round.PLANET_A) && !player.level().dimension().equals(Round.PLANET_B));
 		ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
 			// Covers players who left mid-round, and worlds closed mid-round.
 			UUID id = handler.player.getUUID();
@@ -125,6 +129,21 @@ public final class IncursionMod implements ModInitializer {
 							if (round != null) return fail(c.getSource(), "Pick teams before the incursion starts.");
 							onTeamB.put(c.getSource().getPlayerOrException().getUUID(), b);
 							return say(c.getSource(), "You will defend planet " + (b ? "B" : "A") + ".");
+						})))
+				.then(Commands.literal("speed").then(Commands.argument("times", IntegerArgumentType.integer(1, 50))
+						.executes(c -> {
+							int times = IntegerArgumentType.getInteger(c, "times");
+							if (round == null || !round.setSpeed(times)) return fail(c.getSource(), "Wait until the countdown is running.");
+							return say(c.getSource(), "The countdown now runs " + times + "x as fast.");
+						})))
+				.then(Commands.literal("visit").then(Commands.argument("planet", StringArgumentType.word())
+						.executes(c -> {
+							Boolean b = teamB(StringArgumentType.getString(c, "planet"));
+							if (b == null) return fail(c.getSource(), "Choose a or b.");
+							if (round == null || !round.visit(c.getSource().getPlayerOrException(), b)) {
+								return fail(c.getSource(), "You can visit once you are in a running round.");
+							}
+							return say(c.getSource(), "Welcome to planet " + (b ? "B" : "A") + ".");
 						})))
 				.then(Commands.literal("strike").then(Commands.argument("planet", StringArgumentType.word())
 						.executes(c -> strike(c.getSource(), StringArgumentType.getString(c, "planet"), 10))

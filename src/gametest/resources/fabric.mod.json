@@ -1,0 +1,9 @@
+{
+	"schemaVersion": 1,
+	"id": "incursion-test",
+	"version": "1.0.0",
+	"name": "Incursion tests",
+	"environment": "*",
+	"entrypoints": { "fabric-gametest": ["dev.incursion.RealRoundTest"] },
+	"depends": { "incursion": "*" }
+}

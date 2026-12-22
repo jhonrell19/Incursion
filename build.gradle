@@ -8,6 +8,16 @@ dependencies {
 	implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
 }
 
+// Plays real rounds inside Minecraft with no player and no window. "gradlew build" runs them too.
+fabricApi {
+	configureTests {
+		createSourceSet = true
+		modId = 'incursion-test'
+		enableGameTests = true
+		enableClientGameTests = false
+	}
+}
+
 processResources {
 	def modVersion = project.version
 	inputs.property 'version', modVersion

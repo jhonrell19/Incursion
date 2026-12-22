@@ -43,7 +43,7 @@ final class Planet {
 
 	String dimension() { return level.dimension().identifier().toString(); }
 	private int worldY(int y) { return GROUND_Y - shape.below() + y; }
-	private BlockPos at(int x, int y, int z) { return new BlockPos(x, worldY(y), z); }
+	BlockPos at(int x, int y, int z) { return new BlockPos(x, worldY(y), z); }
 
 	// ---- preparing ----
 
@@ -192,7 +192,7 @@ final class Planet {
 				+ (rift.getZ() + 0.5) + " 0.05 5 0.05 0 12 force");
 	}
 
-	private void run(String command) {
+	void run(String command) {
 		Round.run(level.getServer(), "execute in " + dimension() + " positioned 0 64 0 run " + command);
 	}
 	private void set(BlockPos pos, BlockState state) { level.setBlock(pos, state, QUIET); }

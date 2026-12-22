@@ -65,14 +65,33 @@ public final class RuleTests {
 		check(RoundRules.clock(12000).equals("10:00") && RoundRules.clock(1).equals("0:01")
 				&& RoundRules.clock(-5).equals("0:00"), "clock text");
 
+		Orbit first0 = Orbit.at(0, 4), last = Orbit.at(1, 4), hit = Orbit.falling(1, 4);
+		check(Math.abs(far(first0) - Orbit.FAR) < 1e-6 && Math.abs(far(last) - Orbit.NEAR) < 1e-6, "planet closes in");
+		check(far(hit) < 7 && far(Orbit.falling(0, 4)) == far(last), "planet falls from where it was");
+		boolean facing = true;
+		for (int i = 0; i <= 100; i++) {
+			Orbit o = Orbit.at(i / 100.0, 4);
+			// Turn "down" the way the game turns a display, and check that it points back at the viewer.
+			double p = Math.toRadians(o.pitch()), w = Math.toRadians(-o.yaw()), sz = -Math.sin(p);
+			double dx = sz * Math.sin(w), dy = -Math.cos(p), dz = sz * Math.cos(w);
+			facing &= -(dx * o.x() + dy * o.y() + dz * o.z()) / far(o) > 0.999;
+		}
+		check(facing, "its ground always faces you");
+
 		Path f = Files.createTempDirectory("incursion").resolve("config/incursion.properties");
 		Config first = Config.load(f);
 		check(first.equals(Config.load(f)), "saved defaults load back the same");
 		Files.writeString(f, "roundSeconds=5\nradiusChunks=999\ndepth=oops\n");
 		Config odd = Config.load(f);
 		check(odd.roundSeconds() == 30 && odd.radiusChunks() == 6 && odd.depth() == 32, "bad settings are corrected");
+		Files.writeString(f, "roundSeconds=60\n");
+		Config.load(f);
+		check(Files.readString(f).contains("roundSeconds=60") && Files.readString(f).contains("skyPlanet=true"),
+				"new settings are added and old ones kept");
 		System.out.println(passed + " rule checks passed");
 	}
+
+	private static double far(Orbit o) { return Math.sqrt(o.x() * o.x() + o.y() * o.y() + o.z() * o.z()); }
 
 	private static void scanAll(PlanetHealth h, PlanetHealth.SolidAt w) {
 		for (int i = 0; i < 2 * (h.total() / 1000 + 2); i++) h.scan(1000, w);

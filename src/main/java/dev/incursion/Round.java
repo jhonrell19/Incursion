@@ -1,6 +1,7 @@
 package dev.incursion;
 
 import dev.incursion.core.Config;
+import dev.incursion.core.Orbit;
 import dev.incursion.core.PlanetShape;
 import dev.incursion.core.RoundRules;
 import dev.incursion.core.RoundRules.Outcome;
@@ -27,7 +28,10 @@ final class Round {
 	static final ResourceKey<Level> PLANET_A = planetKey("planet_a");
 	static final ResourceKey<Level> PLANET_B = planetKey("planet_b");
 	private static final int ENDING_TICKS = 160;
+	private static final int FALL_TICKS = 40;
 	private static final int COPIES_PER_TICK = 3;
+
+	static boolean LOUD = false;
 
 	private enum Stage { LOADING, CLEARING, COPYING, RUNNING, ENDING, CLEANING, DONE }
 
@@ -46,6 +50,11 @@ final class Round {
 	private Stage stage = Stage.LOADING;
 	private int tick;
 	private int step;
+	/** Round time that has passed. Runs ahead of tick when the countdown is sped up. */
+	private int elapsed;
+	private int speed = 1;
+	/** Planet B as seen from A, and planet A as seen from B. Null when turned off. */
+	private SkyPlanet overA, overB;
 	private boolean riftsOpen;
 	private Outcome outcome = Outcome.NONE;
 
@@ -142,6 +151,12 @@ final class Round {
 			PlayerVault.save(player);
 			players.put(player.getUUID(), chosenTeams.getOrDefault(player.getUUID(), false));
 		}
+		if (config.skyPlanet()) {
+			overA = new SkyPlanet(b, a, config.skyDetail(), config.skyPlanetRadius());
+			overB = new SkyPlanet(a, b, config.skyDetail(), config.skyPlanetRadius());
+			overA.appear(Orbit.at(0, config.orbitsPerRound()));
+			overB.appear(Orbit.at(0, config.orbitsPerRound()));
+		}
 		next(Stage.RUNNING);
 		for (ServerPlayer player : server.getPlayerList().getPlayers()) sendToOwnPlanet(player);
 		addBar("timer", "Impact", "red");
@@ -152,11 +167,13 @@ final class Round {
 	}
 
 	private void play() {
+		int before = rules.totalTicks() - elapsed;
+		elapsed = Math.min(rules.totalTicks(), elapsed + speed);
 		a.check(tick);
 		b.check(tick);
 		keepPlayersOnPlanets();
 
-		if (!riftsOpen && rules.riftsOpen(tick)) {
+		if (!riftsOpen && rules.riftsOpen(elapsed)) {
 			riftsOpen = true;
 			title("The rifts are open", "light_purple", "Step into the column of light to cross");
 			sound("minecraft:block.end_portal.spawn");
@@ -164,15 +181,25 @@ final class Round {
 		}
 		if (riftsOpen) useRifts();
 
-		int left = rules.totalTicks() - tick;
-		if (left == 1200) title("One minute to impact", "gold", "");
-		if (left <= 200 && left > 0 && left % 20 == 0) {
-			title("" + left / 20, "red", "");
+		int left = rules.totalTicks() - elapsed;
+		if (before > 1200 && left <= 1200) title("One minute to impact", "gold", "");
+		int second = (left + 19) / 20;
+		if (left <= 200 && left > 0 && second != (before + 19) / 20) {
+			title("" + second, "red", "");
 			sound("minecraft:block.note_block.bass");
 		}
 		if (tick % 20 == 0) updateBars(left);
+		if (overA != null) {
+			overA.update(40);
+			overB.update(40);
+			if (tick % 5 == 0) {
+				Orbit now = Orbit.at(elapsed / (double) rules.totalTicks(), config.orbitsPerRound());
+				overA.moveTo(now);
+				overB.moveTo(now);
+			}
+		}
 
-		outcome = rules.outcome(tick, a.health.destroyedPercent(), a.coreLeft(),
+		outcome = rules.outcome(elapsed, a.health.destroyedPercent(), a.coreLeft(),
 				b.health.destroyedPercent(), b.coreLeft());
 		if (outcome != Outcome.NONE) {
 			switch (outcome) {
@@ -189,13 +216,45 @@ final class Round {
 
 	private void end() {
 		keepPlayersOnPlanets();
-		if (tick % 5 == 0) {
+		boolean impact = outcome == Outcome.IMPACT;
+		if (overA != null) {
+			if (impact && tick < FALL_TICKS && tick % 5 == 0) {
+				Orbit now = Orbit.falling((tick + 5) / (double) FALL_TICKS, config.orbitsPerRound());
+				overA.moveTo(now);
+				overB.moveTo(now);
+			}
+			if (tick == (impact ? FALL_TICKS : 5)) {
+				if (outcome != Outcome.B_SURVIVES) overA.shatter();
+				if (outcome != Outcome.A_SURVIVES) overB.shatter();
+			}
+		}
+		if (impact && tick == FALL_TICKS) crash();
+		if (impact && config.screenShake() && tick >= FALL_TICKS - 10 && tick < FALL_TICKS + 30) shake();
+		if (tick % 5 == 0 && (!impact || tick >= FALL_TICKS)) {
 			if (outcome != Outcome.A_SURVIVES) a.strike(8);
 			if (outcome != Outcome.B_SURVIVES) b.strike(8);
 		}
 		if (tick >= ENDING_TICKS) {
 			releasePlayers(outcome == Outcome.IMPACT && config.disconnectOnImpact());
 			next(Stage.CLEANING);
+		}
+	}
+
+	private void crash() {
+		run(server, "execute as @a at @s run particle minecraft:end_rod ~ ~1.6 ~ 1.5 1.5 1.5 0.4 500 force @s");
+		run(server, "execute as @a at @s run particle minecraft:explosion_emitter ~ ~8 ~ 14 6 14 0 30 force @s");
+		sound("minecraft:entity.generic.explode");
+		sound("minecraft:entity.lightning_bolt.thunder");
+	}
+
+	private void shake() {
+		double force = 1.6 * (tick % 2 == 0 ? 1 : -1);
+		for (UUID id : players.keySet()) {
+			ServerPlayer player = server.getPlayerList().getPlayer(id);
+			if (player != null && player.isAlive()) {
+				run(server, String.format(Locale.ROOT, "execute as %s at @s run tp @s ~ ~ ~ ~%.2f ~%.2f",
+						player.getScoreboardName(), force, force * 0.6));
+			}
 		}
 	}
 
@@ -256,10 +315,29 @@ final class Round {
 		return true;
 	}
 
+	/** Speeds up the countdown. Returns false when no countdown is running. */
+	boolean setSpeed(int speed) {
+		if (stage != Stage.RUNNING) return false;
+		this.speed = speed;
+		return true;
+	}
+
+	/** Only for players in the round, because only they have a backup of their items. */
+	boolean visit(ServerPlayer player, boolean planetB) {
+		if (stage != Stage.RUNNING || !players.containsKey(player.getUUID())) return false;
+		Planet planet = planetB ? b : a;
+		teleport(player, planet, planet.home);
+		return true;
+	}
+
+	/** For the automatic test. */
+	int skyParts() { return overA == null ? 0 : overA.parts(); }
+	boolean running() { return stage == Stage.RUNNING; }
+
 	String status() {
 		if (stage != Stage.RUNNING) return "Stage: " + stage.name().toLowerCase(Locale.ROOT);
 		return String.format(Locale.ROOT, "Impact in %s. Planet A: %.1f%% destroyed, core %d/27. Planet B: %.1f%% destroyed, core %d/27.",
-				RoundRules.clock(rules.totalTicks() - tick),
+				RoundRules.clock(rules.totalTicks() - elapsed),
 				a.health.destroyedPercent(), a.coreLeft(), b.health.destroyedPercent(), b.coreLeft());
 	}
 
@@ -278,6 +356,10 @@ final class Round {
 
 	private void shutDown() {
 		removeBars();
+		if (overA != null) {
+			overA.vanish();
+			overB.vanish();
+		}
 		a.keepLoaded(false);
 		b.keepLoaded(false);
 		stage = Stage.DONE;
@@ -332,6 +414,9 @@ final class Round {
 	}
 
 	static void run(MinecraftServer server, String command) {
-		server.getCommands().performPrefixedCommand(server.createCommandSourceStack().withSuppressedOutput(), command);
+		var source = server.createCommandSourceStack();
+		// The automatic test prints every command's result, so a rejected command shows up in the log.
+		if (LOUD) IncursionMod.LOG.info("RUN {}", command.length() > 160 ? command.substring(0, 160) : command);
+		server.getCommands().performPrefixedCommand(LOUD ? source : source.withSuppressedOutput(), command);
 	}
 }
