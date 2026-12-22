@@ -29,6 +29,10 @@ public final class RealRoundTest {
 		ServerLevel home = helper.getLevel();
 		MinecraftServer server = home.getServer();
 		ServerLevel a = server.getLevel(Round.PLANET_A), b = server.getLevel(Round.PLANET_B);
+		IncursionMod.LOG.info("INCURSION-DIMS loaded {} registered {} preset {}", server.levelKeys(),
+				server.registryAccess().lookupOrThrow(net.minecraft.core.registries.Registries.LEVEL_STEM).listElementIds().toList(),
+				server.getResourceManager().getResourceStack(net.minecraft.resources.Identifier.withDefaultNamespace("worldgen/world_preset/flat.json"))
+						.stream().map(r -> r.sourcePackId()).toList());
 		check(a != null && b != null, "planet dimensions exist");
 
 		Round.LOUD = true;
