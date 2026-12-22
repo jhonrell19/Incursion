@@ -4,6 +4,7 @@
 	"version": "1.0.0",
 	"name": "Incursion tests",
 	"environment": "*",
-	"entrypoints": { "fabric-gametest": ["dev.incursion.RealRoundTest"] },
+	"entrypoints": { "fabric-gametest": ["dev.incursion.RealRoundTest"],
+		"fabric-client-gametest": ["dev.incursion.LookTest"] },
 	"depends": { "incursion": "*" }
 }

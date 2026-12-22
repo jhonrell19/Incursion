@@ -83,11 +83,26 @@ public final class RuleTests {
 		check(first.equals(Config.load(f)), "saved defaults load back the same");
 		Files.writeString(f, "roundSeconds=5\nradiusChunks=999\ndepth=oops\n");
 		Config odd = Config.load(f);
-		check(odd.roundSeconds() == 30 && odd.radiusChunks() == 6 && odd.depth() == 32, "bad settings are corrected");
+		check(odd.roundSeconds() == 30 && odd.radiusChunks() == 6 && odd.depth() == 32 && odd.sky().equals("world"), "bad settings are corrected");
 		Files.writeString(f, "roundSeconds=60\n");
 		Config.load(f);
 		check(Files.readString(f).contains("roundSeconds=60") && Files.readString(f).contains("skyPlanet=true"),
 				"new settings are added and old ones kept");
+		Files.writeString(f, "radiusChunks=3\nheight=60\nenemyWorld=mirror\n");
+		Config old = Config.load(f);
+		check(old.radiusChunks() == 6 && old.height() == 60 && old.enemyWorld().equals("mirror") && old.equals(Config.load(f)),
+				"old settings move to the bigger worlds, own choices stay");
+		HangingEnd end = new HangingEnd(7, 160, 46, 48);
+		boolean tops = true, clear = true;
+		int pillars = 0;
+		for (int z = -128; z < 128; z += 3) for (int x = -128; x < 128; x += 3) {
+			int t = end.top(x, z);
+			tops &= end.block(x, t, z) != HangingEnd.AIR && end.block(x, t + 1, z) == HangingEnd.AIR && t < 47 && t > -12;
+			if (t > 15) pillars++;
+		}
+		for (int x = -50; x <= 50; x++) if (Math.abs(x) < 3 || Math.abs(x) > 45) clear &= end.top(x, 0) < 10;
+		check(tops, "hanging land heights match its blocks");
+		check(pillars > 40 && clear, "there are pillars, but none on the rifts");
 		System.out.println(passed + " rule checks passed");
 	}
 

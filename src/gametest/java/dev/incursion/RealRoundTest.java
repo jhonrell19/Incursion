@@ -18,6 +18,7 @@ import java.util.Map;
 public final class RealRoundTest {
 	private Round round;
 	private int stage, waited;
+	private long started;
 
 	private static void check(boolean ok, String what) {
 		if (!ok) throw new IllegalStateException("INCURSION-FAIL " + what);
@@ -60,7 +61,11 @@ public final class RealRoundTest {
 				"items come back exactly, and planet loot does not");
 		check(!PlayerVault.has(server, player.getUUID()), "backup is removed after a restore");
 
-		Config config = Config.load(Files.createTempDirectory("incursion").resolve("c.properties"));
+		java.nio.file.Path dir = Files.createTempDirectory("incursion");
+		Files.writeString(dir.resolve("c.properties"), "configVersion=3\nradiusChunks=3\nsky=planet\nenemyWorld=mirror\n");
+		Config config = Config.load(dir.resolve("c.properties"));
+		Files.writeString(dir.resolve("d.properties"), "configVersion=3\nradiusChunks=4\nskyRadiusChunks=6\n");
+		Config hangingWorld = Config.load(dir.resolve("d.properties"));
 		round = new Round(server, player, config, 30, Map.of());
 		int[] parts = {0};
 		helper.onEachTick(() -> {
@@ -131,8 +136,49 @@ public final class RealRoundTest {
 					case 6 -> {
 						if (!round.finished()) return;
 						check(displays(a) == 0 && displays(b) == 0, "the sky is cleared after an impact");
-						IncursionMod.LOG.info("INCURSION-ALL-PASSED");
+						Round.LOUD = false;
+						round = new Round(server, player, hangingWorld, 60, Map.of());
+						started = System.nanoTime();
 						stage = 7;
+						waited = 0;
+					}
+					case 7 -> {
+						if (!round.running()) return;
+						IncursionMod.LOG.info("INCURSION-OK preparing the hanging world took {} ticks and {} ms", waited,
+								(System.nanoTime() - started) / 1_000_000);
+						parts[0] = round.hanging();
+						check(parts[0] > 50_000, "a world hangs over planet A, made of " + parts[0] + " blocks");
+						int light = 0, dark = 0;
+						for (int y = 90; y < 180; y++) for (int z = -90; z < 90; z++) for (int x = -90; x < 90; x++) {
+							var state = a.getBlockState(new BlockPos(x, y, z));
+							if (state.is(Blocks.PEARLESCENT_FROGLIGHT)) light++;
+							if (state.is(Blocks.OBSIDIAN)) dark++;
+						}
+						check(light > 20 && dark > 2000, "with " + dark + " pillar blocks and " + light + " lights");
+						round.strike(true, 24);
+						stage = 8;
+						waited = 0;
+					}
+					case 8 -> {
+						if (waited < 30) return;
+						started = System.nanoTime();
+						round.testMove(a, 60);
+						IncursionMod.LOG.info("INCURSION-OK lowering it by 40 blocks took {} ms", (System.nanoTime() - started) / 1_000_000);
+						check(a.getBlockState(new BlockPos(0, 64 + 100 + 3, 0)).isAir(), "nothing is left where it was");
+						check(Math.abs(round.hanging() - parts[0]) < parts[0] / 5, "it kept its shape: " + round.hanging() + " blocks");
+						round.setSpeed(50);
+						stage = 9;
+						waited = 0;
+					}
+					case 9 -> {
+						if (!round.finished()) return;
+						int left = 0;
+						for (int y = 60; y < 180; y += 3) for (int z = -90; z < 90; z += 3) for (int x = -90; x < 90; x += 3) {
+							if (!a.getBlockState(new BlockPos(x, y, z)).isAir()) left++;
+						}
+						check(left == 0, "the hanging world is cleared afterwards");
+						IncursionMod.LOG.info("INCURSION-ALL-PASSED");
+						stage = 10;
 						helper.succeed();
 					}
 					default -> { }

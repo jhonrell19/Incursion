@@ -1,5 +1,6 @@
 package dev.incursion;
 
+import dev.incursion.core.HangingEnd;
 import dev.incursion.core.PlanetHealth;
 import dev.incursion.core.PlanetShape;
 import net.minecraft.core.BlockPos;
@@ -11,15 +12,14 @@ import net.minecraft.world.level.block.Mirror;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.chunk.LevelChunkSection;
-import net.minecraft.world.level.levelgen.Heightmap;
 
 import java.util.Random;
 
 /** One planet: a dimension holding a copy of some land, centred on x=0, z=0. */
 final class Planet {
 	static final int GROUND_Y = 64;
-	/** Chunks kept loaded and cleared in each direction. One more than the largest planet. */
-	static final int EDGE = 7;
+	/** Chunks kept loaded and cleared in each direction. One more than the largest hanging world. */
+	static final int EDGE = 9;
 	/** Send to clients, but skip neighbour updates, drops, block-entity side effects and placement reactions. */
 	private static final int QUIET = 2 | 16 | 32 | 256 | 512;
 
@@ -30,6 +30,8 @@ final class Planet {
 	private final Random random = new Random();
 	private int coreLeft = 27;
 	private int skippedChunks;
+	/** The world hanging over this one, if there is one. */
+	Ceiling overhead;
 
 	BlockPos home = BlockPos.ZERO;
 	BlockPos rift = BlockPos.ZERO;
@@ -48,8 +50,11 @@ final class Planet {
 	// ---- preparing ----
 
 	void keepLoaded(boolean loaded) {
-		String area = -EDGE * 16 + " " + -EDGE * 16 + " " + (EDGE * 16 - 1) + " " + (EDGE * 16 - 1);
-		run("forceload " + (loaded ? "add " : "remove ") + area);
+		// Four parts, because one command may cover at most 256 chunks.
+		int far = EDGE * 16;
+		for (int x = -far; x <= 0; x += far) for (int z = -far; z <= 0; z += far) {
+			run("forceload " + (loaded ? "add " : "remove ") + x + " " + z + " " + (x + far - 1) + " " + (z + far - 1));
+		}
 	}
 
 	boolean isLoaded() {
@@ -74,7 +79,8 @@ final class Planet {
 			if (sections[i].hasOnlyAir()) continue;
 			int bottom = level.getMinY() + i * 16;
 			for (int y = 0; y < 16; y++) for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) {
-				set(new BlockPos(cx * 16 + x, bottom + y, cz * 16 + z), Blocks.AIR.defaultBlockState());
+				BlockPos pos = new BlockPos(cx * 16 + x, bottom + y, cz * 16 + z);
+				if (!level.getBlockState(pos).isAir()) set(pos, Blocks.AIR.defaultBlockState());
 			}
 		}
 	}
@@ -124,6 +130,42 @@ final class Planet {
 		}
 	}
 
+	/** Builds one 16x16x16 piece of the End-like world instead of copying land. */
+	void generate(int step, HangingEnd end) {
+		int side = shape.radiusChunks() * 2;
+		int cx = step % side - shape.radiusChunks(), cz = step / side % side - shape.radiusChunks();
+		int bottom = step / side / side * 16;
+		for (int y = bottom; y < Math.min(bottom + 16, shape.height()); y++) {
+			for (int z = cz * 16; z < cz * 16 + 16; z++) for (int x = cx * 16; x < cx * 16 + 16; x++) {
+				if (!shape.contains(x, y, z)) continue;
+				BlockState state = endBlock(end.block(x, y - shape.below(), z));
+				if (state == null) continue;
+				set(at(x, y, z), state);
+				health.remember(x, y, z);
+			}
+		}
+	}
+
+	static BlockState endBlock(int kind) {
+		return switch (kind) {
+			case HangingEnd.GROUND -> Blocks.END_STONE.defaultBlockState();
+			case HangingEnd.PILLAR -> Blocks.OBSIDIAN.defaultBlockState();
+			case HangingEnd.LIGHT -> Blocks.PEARLESCENT_FROGLIGHT.defaultBlockState();
+			default -> null;
+		};
+	}
+
+	/** Whether this planet's own land is here. The height is counted from the ground, not from the bottom. */
+	boolean isLand(int x, int height, int z) {
+		BlockState state = level.getBlockState(new BlockPos(x, GROUND_Y + height, z));
+		if (state.isAir()) return false;
+		return health.isOriginal(x, height + shape.below(), z) || state.getBlock() instanceof LiquidBlock;
+	}
+
+	static String name(BlockState state) {
+		return net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString();
+	}
+
 	int skippedChunks() { return skippedChunks; }
 
 	/** Adds the core, the starting point and the rift. Team A and B get opposite sides. */
@@ -138,7 +180,7 @@ final class Planet {
 	}
 
 	private BlockPos landing(int x, int z) {
-		int y = level.getHeight(Heightmap.Types.MOTION_BLOCKING, x, z);
+		int y = surface(x, z);
 		if (y <= level.getMinY()) {
 			y = GROUND_Y + 1;
 			for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++) {
@@ -146,6 +188,16 @@ final class Planet {
 			}
 		}
 		return new BlockPos(x, y, z);
+	}
+
+	/** First free height above the ground. Ignores the world hanging overhead. */
+	private int surface(int x, int z) {
+		for (int y = worldY(shape.height() - 1); y >= worldY(0); y--) {
+			if (overhead != null && overhead.owns(x, y, z)) continue;
+			if (level.getBlockState(new BlockPos(x, y, z)).blocksMotion()
+					|| level.getBlockState(new BlockPos(x, y, z)).getBlock() instanceof LiquidBlock) return y + 1;
+		}
+		return level.getMinY();
 	}
 
 	/** Current surface at a column, so arrivals stay on top even after the ground is bombed. */
@@ -171,11 +223,12 @@ final class Planet {
 		double angle = random.nextDouble() * Math.PI * 2;
 		double out = Math.sqrt(random.nextDouble()) * shape.blocks();
 		int x = (int) (Math.cos(angle) * out), z = (int) (Math.sin(angle) * out);
-		int y = level.getHeight(Heightmap.Types.MOTION_BLOCKING, x, z);
+		int y = surface(x, z);
 		if (y <= level.getMinY()) y = GROUND_Y - random.nextInt(shape.below());
 		for (int dy = -radius; dy <= radius; dy++) for (int dz = -radius; dz <= radius; dz++) {
 			for (int dx = -radius; dx <= radius; dx++) {
 				if (dx * dx + dy * dy + dz * dz > radius * radius) continue;
+				if (overhead != null && overhead.owns(x + dx, y + dy, z + dz)) continue;
 				BlockPos pos = new BlockPos(x + dx, y + dy, z + dz);
 				BlockState state = level.getBlockState(pos);
 				if (!state.isAir() && !state.is(Blocks.CRYING_OBSIDIAN)) set(pos, Blocks.AIR.defaultBlockState());
@@ -188,14 +241,14 @@ final class Planet {
 	void showRift() {
 		run("particle minecraft:portal " + (rift.getX() + 0.5) + " " + (rift.getY() + 1) + " "
 				+ (rift.getZ() + 0.5) + " 0.5 1.2 0.5 0.3 60 force");
-		run("particle minecraft:end_rod " + (rift.getX() + 0.5) + " " + (rift.getY() + 6) + " "
-				+ (rift.getZ() + 0.5) + " 0.05 5 0.05 0 12 force");
+		run("particle minecraft:end_rod " + (rift.getX() + 0.5) + " " + (rift.getY() + 16) + " "
+				+ (rift.getZ() + 0.5) + " 0.05 14 0.05 0 40 force");
 	}
 
 	void run(String command) {
 		Round.run(level.getServer(), "execute in " + dimension() + " positioned 0 64 0 run " + command);
 	}
-	private void set(BlockPos pos, BlockState state) { level.setBlock(pos, state, QUIET); }
+	void set(BlockPos pos, BlockState state) { level.setBlock(pos, state, QUIET); }
 	private static boolean isSolid(BlockState state) {
 		Block block = state.getBlock();
 		return !state.isAir() && !(block instanceof LiquidBlock);

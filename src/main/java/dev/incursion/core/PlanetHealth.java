@@ -42,6 +42,9 @@ public final class PlanetHealth {
 		}
 	}
 
+	/** Whether this spot was solid when the round began. */
+	public boolean isOriginal(int x, int y, int z) { return shape.contains(x, y, z) && original.get(shape.index(x, y, z)); }
+
 	public int total() { return total; }
 	public double destroyedPercent() { return total == 0 ? 0 : 100.0 * missing / total; }
 }

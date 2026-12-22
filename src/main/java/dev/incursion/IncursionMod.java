@@ -62,6 +62,9 @@ public final class IncursionMod implements ModInitializer {
 		});
 	}
 
+	/** For the automatic test. */
+	static boolean isRunning() { return round != null && round.running(); }
+
 	private static void tick(MinecraftServer server) {
 		if (round != null) {
 			try {
@@ -146,8 +149,8 @@ public final class IncursionMod implements ModInitializer {
 							return say(c.getSource(), "Welcome to planet " + (b ? "B" : "A") + ".");
 						})))
 				.then(Commands.literal("strike").then(Commands.argument("planet", StringArgumentType.word())
-						.executes(c -> strike(c.getSource(), StringArgumentType.getString(c, "planet"), 10))
-						.then(Commands.argument("radius", IntegerArgumentType.integer(2, 16))
+						.executes(c -> strike(c.getSource(), StringArgumentType.getString(c, "planet"), 20))
+						.then(Commands.argument("radius", IntegerArgumentType.integer(2, 32))
 								.executes(c -> strike(c.getSource(), StringArgumentType.getString(c, "planet"),
 										IntegerArgumentType.getInteger(c, "radius"))))));
 	}

@@ -14,7 +14,7 @@ fabricApi {
 		createSourceSet = true
 		modId = 'incursion-test'
 		enableGameTests = true
-		enableClientGameTests = false
+		enableClientGameTests = true
 	}
 }
 

@@ -1,0 +1,29 @@
+name: pictures
+# Takes in-game pictures, so changes to the look can be checked.
+on:
+  workflow_dispatch:
+  push:
+    branches: ['phase-3']
+jobs:
+  look:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-java@v5
+        with:
+          java-version: '25'
+          distribution: 'microsoft'
+      - run: sudo apt-get update -q && sudo apt-get install -qy xvfb mesa-vulkan-drivers libgl1-mesa-dri imagemagick
+      - run: chmod +x gradlew && xvfb-run -a -s "-screen 0 1280x720x24" ./gradlew runClientGameTest
+      - if: ${{ !cancelled() }}
+        run: |
+          for f in $(find build run -path '*screenshots*' -name '*.png' | sort); do
+            convert "$f" -resize 854x -quality 72 out.jpg
+            echo "PICTURE $(basename "$f" .png)"; base64 -w 4000 out.jpg | sed 's/^/PIC:/'; echo "PICTURE-END"
+          done
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: pictures
+          path: '**/screenshots/*.png'

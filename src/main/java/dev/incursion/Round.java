@@ -1,6 +1,7 @@
 package dev.incursion;
 
 import dev.incursion.core.Config;
+import dev.incursion.core.HangingEnd;
 import dev.incursion.core.Orbit;
 import dev.incursion.core.PlanetShape;
 import dev.incursion.core.RoundRules;
@@ -14,6 +15,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.state.BlockState;
 
 import java.io.IOException;
 import java.util.HashMap;
@@ -26,15 +28,16 @@ import java.util.UUID;
 /** One incursion, from copying the land to sending everyone home. */
 final class Round {
 	/** Only the automatic test changes these, because Minecraft's test mode can't load new dimensions. */
-	static ResourceKey<Level> PLANET_A = planetKey("planet_a");
-	static ResourceKey<Level> PLANET_B = planetKey("planet_b");
+	static ResourceKey<Level> PLANET_A = planetKey("universe_a");
+	static ResourceKey<Level> PLANET_B = planetKey("universe_b");
 	private static final int ENDING_TICKS = 160;
 	private static final int FALL_TICKS = 40;
-	private static final int COPIES_PER_TICK = 3;
+	/** Time the mod may use per tick while preparing, and while the worlds move. A tick is 50 ms. */
+	private static final long WORK = 32_000_000L, MOVE = 14_000_000L, CRASH = 28_000_000L;
 
 	static boolean LOUD = false;
 
-	private enum Stage { LOADING, CLEARING, COPYING, RUNNING, ENDING, CLEANING, DONE }
+	private enum Stage { LOADING, CLEARING, COPYING, SKY, RUNNING, ENDING, CLEANING, DONE }
 
 	private final MinecraftServer server;
 	private final ServerLevel source;
@@ -54,8 +57,12 @@ final class Round {
 	/** Round time that has passed. Runs ahead of tick when the countdown is sped up. */
 	private int elapsed;
 	private int speed = 1;
+	private boolean barA, barB;
 	/** Planet B as seen from A, and planet A as seen from B. Null when turned off. */
 	private SkyPlanet overA, overB;
+	/** The upside-down world over each planet. Null unless sky=world. */
+	private Ceiling aboveA, aboveB;
+	private final HangingEnd end;
 	private boolean riftsOpen;
 	private Outcome outcome = Outcome.NONE;
 
@@ -68,6 +75,8 @@ final class Round {
 		this.rules = new RoundRules((seconds > 0 ? seconds : config.roundSeconds()) * 20,
 				config.riftOpenPercent(), config.destroyPercent(), config.coreEnabled());
 		PlanetShape shape = new PlanetShape(config.radiusChunks(), config.depth(), config.height());
+		this.end = config.enemyWorld().equals("end")
+				? new HangingEnd(starter.getRandom().nextLong(), 160, Math.min(46, config.height() - 3), shape.blocks() / 2) : null;
 		this.a = new Planet("A", server.getLevel(PLANET_A), shape);
 		this.b = new Planet("B", server.getLevel(PLANET_B), shape);
 		a.keepLoaded(true);
@@ -93,6 +102,7 @@ final class Round {
 			}
 			case CLEARING -> { if (clearSome()) next(Stage.COPYING); }
 			case COPYING -> copySome();
+			case SKY -> { if (hangWorlds()) begin(); }
 			case RUNNING -> play();
 			case ENDING -> end();
 			case CLEANING -> { if (clearSome()) shutDown(); }
@@ -124,19 +134,62 @@ final class Round {
 
 	private void copySome() throws IOException {
 		int steps = a.copySteps();
-		for (int i = 0; i < COPIES_PER_TICK && step < steps; i++, step++) {
+		for (long until = System.nanoTime() + WORK; step < steps && System.nanoTime() < until; step++) {
 			a.copy(step, source, centre, false);
-			b.copy(step, source, centre, config.mirrorPlanetB());
+			if (end != null) b.generate(step, end);
+			else b.copy(step, source, centre, config.mirrorPlanetB());
 		}
-		if (step >= steps) begin();
-	}
-
-	private void begin() throws IOException {
+		if (step < steps) return;
 		if (a.health.total() < 1000 || b.health.total() < 1000) {
 			throw new IllegalStateException("Too little land was loaded around the start point");
 		}
 		a.finish(true);
 		b.finish(false);
+		if (config.sky().equals("world")) {
+			int radius = config.skyRadiusChunks() * 16;
+			aboveA = new Ceiling(b, a, end != null ? endLand() : copiedLand(config.mirrorPlanetB()), radius, config.startGap());
+			aboveB = new Ceiling(a, b, copiedLand(false), radius, config.startGap());
+		}
+		next(Stage.SKY);
+	}
+
+	private boolean hangWorlds() {
+		return aboveA == null || (aboveA.build(WORK) && aboveB.build(WORK / 2));
+	}
+
+	private Ceiling.Land endLand() {
+		return new Ceiling.Land() {
+			public int top(int x, int z) { return end.top(x, z); }
+			public BlockState block(int x, int height, int z) { return Planet.endBlock(end.block(x, height, z)); }
+		};
+	}
+
+	/** The land around the start point. Where nothing is loaded, it repeats what is, so nothing new is generated. */
+	private Ceiling.Land copiedLand(boolean flipped) {
+		int cx = centre.getX() >> 4 << 4, cz = centre.getZ() >> 4 << 4, reach = config.radiusChunks() * 16;
+		return new Ceiling.Land() {
+			private BlockPos at(int x, int height, int z) {
+				if (flipped) x = -x - 1;
+				if (!source.hasChunk((cx + x) >> 4, (cz + z) >> 4)) {
+					x = Math.floorMod(x, reach * 2) - reach;
+					z = Math.floorMod(z, reach * 2) - reach;
+				}
+				return new BlockPos(cx + x, centre.getY() + height, cz + z);
+			}
+			public int top(int x, int z) {
+				BlockPos probe = at(x, 0, z);
+				if (!source.hasChunk(probe.getX() >> 4, probe.getZ() >> 4)) return 0;
+				for (int h = config.height() - 1; h > -config.depth(); h--) if (!source.getBlockState(probe.above(h)).isAir()) return h;
+				return -config.depth();
+			}
+			public BlockState block(int x, int height, int z) {
+				BlockPos pos = at(x, height, z);
+				return source.hasChunk(pos.getX() >> 4, pos.getZ() >> 4) ? source.getBlockState(pos) : null;
+			}
+		};
+	}
+
+	private void begin() throws IOException {
 		IncursionMod.LOG.info("Planet A has {} blocks, planet B has {}, {} unloaded chunks were left empty",
 				a.health.total(), b.health.total(), a.skippedChunks());
 
@@ -152,7 +205,7 @@ final class Round {
 			PlayerVault.save(player);
 			players.put(player.getUUID(), chosenTeams.getOrDefault(player.getUUID(), false));
 		}
-		if (config.skyPlanet()) {
+		if (config.sky().equals("planet") && config.skyPlanet()) {
 			overA = new SkyPlanet(b, a, config.skyDetail(), config.skyPlanetRadius());
 			overB = new SkyPlanet(a, b, config.skyDetail(), config.skyPlanetRadius());
 			overA.appear(Orbit.at(0, config.orbitsPerRound()));
@@ -160,10 +213,14 @@ final class Round {
 		}
 		next(Stage.RUNNING);
 		for (ServerPlayer player : server.getPlayerList().getPlayers()) sendToOwnPlanet(player);
-		addBar("timer", "Impact", "red");
-		addBar("planet_a", "Planet A", "green");
-		addBar("planet_b", "Planet B", "yellow");
-		title("Incursion", "dark_red", "Break the other planet before impact");
+		addBar("timer", "Impact", "yellow");
+		if (config.fullHud()) {
+			addBar("planet_a", "Planet A", "green");
+			addBar("planet_b", "Planet B", "red");
+			barA = barB = true;
+		}
+		run(server, "title @a times 30 90 40");
+		title("incursion", "white", "");
 		sound("minecraft:entity.wither.spawn");
 	}
 
@@ -176,6 +233,7 @@ final class Round {
 
 		if (!riftsOpen && rules.riftsOpen(elapsed)) {
 			riftsOpen = true;
+			run(server, "title @a times 10 60 20");
 			title("The rifts are open", "light_purple", "Step into the column of light to cross");
 			sound("minecraft:block.end_portal.spawn");
 			tell("Rifts: planet A at " + place(a.rift) + ", planet B at " + place(b.rift));
@@ -190,6 +248,10 @@ final class Round {
 			sound("minecraft:block.note_block.bass");
 		}
 		if (tick % 20 == 0) updateBars(left);
+		if (aboveA != null) {
+			lower(aboveA, a);
+			lower(aboveB, b);
+		}
 		if (overA != null) {
 			overA.update(40);
 			overB.update(40);
@@ -218,6 +280,20 @@ final class Round {
 	private void end() {
 		keepPlayersOnPlanets();
 		boolean impact = outcome == Outcome.IMPACT;
+		if (aboveA != null) {
+			if (impact) {
+				if (tick % 12 == 1 && tick < FALL_TICKS) {
+					int gap = config.endGap() - (config.endGap() - 12) * (tick / 12 + 1) / 4;
+					if (occupied(a)) aboveA.moveTo(gap);
+					if (occupied(b)) aboveB.moveTo(gap);
+				}
+				if (occupied(a)) aboveA.move(CRASH);
+				if (occupied(b)) aboveB.move(CRASH);
+			} else if (tick % 3 == 0) {
+				if (outcome != Outcome.B_SURVIVES && occupied(a)) aboveA.crumble();
+				if (outcome != Outcome.A_SURVIVES && occupied(b)) aboveB.crumble();
+			}
+		}
 		if (overA != null) {
 			if (impact && tick < FALL_TICKS && tick % 5 == 0) {
 				Orbit now = Orbit.falling((tick + 5) / (double) FALL_TICKS, config.orbitsPerRound());
@@ -238,6 +314,24 @@ final class Round {
 		if (tick >= ENDING_TICKS) {
 			releasePlayers(outcome == Outcome.IMPACT && config.disconnectOnImpact());
 			next(Stage.CLEANING);
+		}
+	}
+
+	private static boolean occupied(Planet planet) { return !planet.level.players().isEmpty(); }
+
+	/** The hanging world comes down in heavy lurches instead of gliding. */
+	private void lower(Ceiling above, Planet planet) {
+		if (!occupied(planet)) return;
+		above.watch(250);
+		if (above.isMoving()) {
+			above.move(MOVE);
+			return;
+		}
+		double done = elapsed / (double) rules.totalTicks();
+		int gap = config.startGap() - (int) ((config.startGap() - config.endGap()) * done) / 4 * 4;
+		if (above.moveTo(gap) && tick > 100) {
+			planet.run("execute as @a[distance=0..] at @s run playsound minecraft:entity.ender_dragon.growl master @s ~ ~30 ~ 3 0.5");
+			planet.run("execute as @a[distance=0..] at @s run playsound minecraft:block.respawn_anchor.deplete master @s ~ ~ ~ 1 0.5");
 		}
 	}
 
@@ -332,6 +426,12 @@ final class Round {
 	}
 
 	/** For the automatic test. */
+	void testMove(ServerLevel level, int gap) {
+		Ceiling above = level == a.level ? aboveA : aboveB;
+		above.moveTo(gap);
+		while (above.isMoving()) above.move(1_000_000_000L);
+	}
+	int hanging() { return aboveA == null ? 0 : aboveA.blocks(); }
 	int skyParts() { return overA == null ? 0 : overA.parts(); }
 	boolean running() { return stage == Stage.RUNNING; }
 
@@ -394,14 +494,23 @@ final class Round {
 	}
 	private void updateBars(int ticksLeft) {
 		setBar("timer", "Impact in " + RoundRules.clock(ticksLeft), (int) (1000L * ticksLeft / rules.totalTicks()));
-		setBar("planet_a", bar(a), life(a));
-		setBar("planet_b", bar(b), life(b));
+		if (!barA && hurt(a)) {
+			barA = true;
+			addBar("planet_a", "Planet A", "green");
+		}
+		if (!barB && hurt(b)) {
+			barB = true;
+			addBar("planet_b", "Planet B", "red");
+		}
+		if (barA) setBar("planet_a", bar(a), life(a));
+		if (barB) setBar("planet_b", bar(b), life(b));
 		if (tick % 100 == 0) {
 			for (String id : new String[] {"timer", "planet_a", "planet_b"}) {
 				run(server, "bossbar set incursion:" + id + " players @a");
 			}
 		}
 	}
+	private static boolean hurt(Planet p) { return p.health.destroyedPercent() >= 0.1 || p.coreLeft() < 27; }
 	private String bar(Planet p) {
 		String text = String.format(Locale.ROOT, "Planet %s: %.1f%% of %d%% destroyed",
 				p.letter, p.health.destroyedPercent(), config.destroyPercent());
