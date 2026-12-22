@@ -9,7 +9,10 @@ import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContex
 public final class LookTest implements FabricClientGameTest {
 	@Override
 	public void runTest(ClientGameTestContext context) {
-		context.runOnClient(client -> client.options.renderDistance().set(12));
+		context.runOnClient(client -> {
+			client.options.renderDistance().set(12);
+			client.options.cloudStatus().set(net.minecraft.client.CloudStatus.FANCY);
+		});
 		try (TestSingleplayerContext world = context.worldBuilder().setUseConsistentSettings(false).create()) {
 			context.waitTicks(200);
 			var server = world.getServer();
@@ -20,7 +23,7 @@ public final class LookTest implements FabricClientGameTest {
 			context.takeScreenshot("1-title");
 			context.waitTicks(200);
 			look(context, server, "2-start", "-48 ~ 0", "-90 -22");
-			look(context, server, "3-up", "0 ~ 20", "-60 -48");
+			look(context, server, "3-up", "0 ~ 20", "-60 -38");
 			look(context, server, "4-away", "-80 ~ 10", "-90 -12");
 			server.runCommand("incursion speed 50");
 			context.waitTicks(200);

@@ -44,8 +44,8 @@ public record Config(int roundSeconds, int riftOpenPercent, int destroyPercent, 
 				choice(p, "sky", "world", "planet", "off"),
 				choice(p, "enemyWorld", "end", "mirror"),
 				number(p, "skyRadiusChunks", 8, 3, 8),
-				number(p, "startGap", 100, 60, 130),
-				number(p, "endGap", 52, 30, 60),
+				number(p, "startGap", 84, 60, 130),
+				number(p, "endGap", 50, 30, 60),
 				bool(p, "fullHud", false));
 		// Also adds settings that are new since the file was made, and keeps the player's own values.
 		if (p.size() < SETTINGS) c.save(file);

@@ -233,15 +233,15 @@ final class Round {
 
 		if (!riftsOpen && rules.riftsOpen(elapsed)) {
 			riftsOpen = true;
-			run(server, "title @a times 10 60 20");
-			title("The rifts are open", "light_purple", "Step into the column of light to cross");
+			run(server, "title @a times 5 40 15");
+			note("The rifts are open. Step into the column of light to cross.");
 			sound("minecraft:block.end_portal.spawn");
 			tell("Rifts: planet A at " + place(a.rift) + ", planet B at " + place(b.rift));
 		}
 		if (riftsOpen) useRifts();
 
 		int left = rules.totalTicks() - elapsed;
-		if (before > 1200 && left <= 1200) title("One minute to impact", "gold", "");
+		if (before > 1200 && left <= 1200) note("One minute to impact");
 		int second = (left + 19) / 20;
 		if (left <= 200 && left > 0 && second != (before + 19) / 20) {
 			title("" + second, "red", "");
@@ -475,6 +475,8 @@ final class Round {
 		run(server, "title @a subtitle {\"text\":\"" + small + "\"}");
 		run(server, "title @a title {\"text\":\"" + big + "\",\"color\":\"" + colour + "\"}");
 	}
+	/** A quiet line above the hotbar. */
+	private void note(String text) { run(server, "title @a actionbar {\"text\":\"" + text + "\"}"); }
 	private void sound(String id) {
 		run(server, "execute as @a at @s run playsound " + id + " master @s ~ ~ ~ 1 1");
 	}

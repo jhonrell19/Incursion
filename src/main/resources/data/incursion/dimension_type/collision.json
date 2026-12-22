@@ -16,15 +16,15 @@
 				"translate": "block.minecraft.bed.no_sleep"
 			}
 		},
-		"minecraft:visual/ambient_light_color": "#8a7a45",
-		"minecraft:visual/block_light_tint": "#ffcf9a",
-		"minecraft:visual/sky_color": "#a8902f",
-		"minecraft:visual/fog_color": "#a3903a",
-		"minecraft:visual/fog_start_distance": 4.0,
-		"minecraft:visual/fog_end_distance": 210.0,
+		"minecraft:visual/ambient_light_color": "#857548",
+		"minecraft:visual/block_light_tint": "#ffb27a",
+		"minecraft:visual/sky_color": "#8a7428",
+		"minecraft:visual/fog_color": "#b9a24c",
+		"minecraft:visual/fog_start_distance": 0.0,
+		"minecraft:visual/fog_end_distance": 205.0,
 		"minecraft:visual/sky_fog_end_distance": 180.0,
-		"minecraft:visual/cloud_color": "#90e0c860",
-		"minecraft:visual/cloud_height": 112.0,
+		"minecraft:visual/cloud_color": "#a0f0dc80",
+		"minecraft:visual/cloud_height": 104.0,
 		"minecraft:visual/cloud_fog_end_distance": 320.0,
 		"minecraft:visual/sun_angle": 180.0,
 		"minecraft:visual/star_brightness": 0.0,
@@ -48,5 +48,6 @@
 	"monster_spawn_block_light_limit": 0,
 	"monster_spawn_light_level": 0,
 	"has_fixed_time": true,
-	"skybox": "overworld"
+	"skybox": "overworld",
+	"cardinal_light": "nether"
 }

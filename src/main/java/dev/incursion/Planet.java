@@ -150,7 +150,7 @@ final class Planet {
 		return switch (kind) {
 			case HangingEnd.GROUND -> Blocks.END_STONE.defaultBlockState();
 			case HangingEnd.PILLAR -> Blocks.OBSIDIAN.defaultBlockState();
-			case HangingEnd.LIGHT -> Blocks.PEARLESCENT_FROGLIGHT.defaultBlockState();
+			case HangingEnd.LIGHT -> Blocks.SHROOMLIGHT.defaultBlockState();
 			default -> null;
 		};
 	}

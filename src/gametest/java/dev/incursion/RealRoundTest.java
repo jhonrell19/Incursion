@@ -151,7 +151,7 @@ public final class RealRoundTest {
 						int light = 0, dark = 0;
 						for (int y = 90; y < 180; y++) for (int z = -90; z < 90; z++) for (int x = -90; x < 90; x++) {
 							var state = a.getBlockState(new BlockPos(x, y, z));
-							if (state.is(Blocks.PEARLESCENT_FROGLIGHT)) light++;
+							if (state.is(Blocks.SHROOMLIGHT)) light++;
 							if (state.is(Blocks.OBSIDIAN)) dark++;
 						}
 						check(light > 20 && dark > 2000, "with " + dark + " pillar blocks and " + light + " lights");
@@ -163,8 +163,8 @@ public final class RealRoundTest {
 						if (waited < 30) return;
 						started = System.nanoTime();
 						round.testMove(a, 60);
-						IncursionMod.LOG.info("INCURSION-OK lowering it by 40 blocks took {} ms", (System.nanoTime() - started) / 1_000_000);
-						check(a.getBlockState(new BlockPos(0, 64 + 100 + 3, 0)).isAir(), "nothing is left where it was");
+						IncursionMod.LOG.info("INCURSION-OK lowering it by 24 blocks took {} ms", (System.nanoTime() - started) / 1_000_000);
+						check(a.getBlockState(new BlockPos(0, 64 + 84 + 3, 0)).isAir(), "nothing is left where it was");
 						check(Math.abs(round.hanging() - parts[0]) < parts[0] / 5, "it kept its shape: " + round.hanging() + " blocks");
 						round.setSpeed(50);
 						stage = 9;
