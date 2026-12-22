@@ -194,8 +194,10 @@ final class Planet {
 	private int surface(int x, int z) {
 		for (int y = worldY(shape.height() - 1); y >= worldY(0); y--) {
 			if (overhead != null && overhead.owns(x, y, z)) continue;
-			if (level.getBlockState(new BlockPos(x, y, z)).blocksMotion()
-					|| level.getBlockState(new BlockPos(x, y, z)).getBlock() instanceof LiquidBlock) return y + 1;
+			BlockPos pos = new BlockPos(x, y, z);
+			BlockState state = level.getBlockState(pos);
+			if (state.isAir()) continue;
+			if (state.getBlock() instanceof LiquidBlock || !state.getCollisionShape(level, pos).isEmpty()) return y + 1;
 		}
 		return level.getMinY();
 	}
