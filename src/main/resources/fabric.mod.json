@@ -1,0 +1,17 @@
+{
+	"schemaVersion": 1,
+	"id": "incursion",
+	"version": "${version}",
+	"name": "Incursion",
+	"description": "Two copied worlds on a collision course. Break the other one before impact.",
+	"authors": [],
+	"license": "All-Rights-Reserved",
+	"environment": "*",
+	"entrypoints": { "main": ["dev.incursion.IncursionMod"] },
+	"depends": {
+		"fabricloader": ">=0.19.5",
+		"minecraft": "~26.3",
+		"java": ">=25",
+		"fabric-api": "*"
+	}
+}
