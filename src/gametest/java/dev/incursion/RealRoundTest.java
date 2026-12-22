@@ -28,11 +28,10 @@ public final class RealRoundTest {
 	public void wholeRounds(GameTestHelper helper) throws Exception {
 		ServerLevel home = helper.getLevel();
 		MinecraftServer server = home.getServer();
+		// Test mode only loads the three normal dimensions, so two of them stand in for the planets.
+		Round.PLANET_A = net.minecraft.world.level.Level.END;
+		Round.PLANET_B = net.minecraft.world.level.Level.NETHER;
 		ServerLevel a = server.getLevel(Round.PLANET_A), b = server.getLevel(Round.PLANET_B);
-		IncursionMod.LOG.info("INCURSION-DIMS loaded {} registered {} preset {}", server.levelKeys(),
-				server.registryAccess().lookupOrThrow(net.minecraft.core.registries.Registries.LEVEL_STEM).listElementIds().toList(),
-				server.getResourceManager().getResourceStack(net.minecraft.resources.Identifier.withDefaultNamespace("worldgen/world_preset/flat.json"))
-						.stream().map(r -> r.sourcePackId()).toList());
 		check(a != null && b != null, "planet dimensions exist");
 
 		Round.LOUD = true;
@@ -84,7 +83,7 @@ public final class RealRoundTest {
 						check(parts[0] > 100 && parts[0] == round.skyParts(), "planet B is in A's sky with " + parts[0] + " parts");
 						check(displays(b) > 100, "planet A is in B's sky");
 						Round.LOUD = true;
-						Round.run(server, "execute in incursion:planet_a positioned 0 64 0 run data get entity @e[type=minecraft:block_display,limit=1,sort=nearest,distance=0..]");
+						Round.run(server, "execute in minecraft:the_end positioned 0 64 0 run data get entity @e[type=minecraft:block_display,limit=1,sort=nearest,distance=0..]");
 						Round.LOUD = false;
 						stage = 1;
 						waited = 0;

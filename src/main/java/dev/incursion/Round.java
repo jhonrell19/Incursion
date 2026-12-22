@@ -25,8 +25,9 @@ import java.util.UUID;
 
 /** One incursion, from copying the land to sending everyone home. */
 final class Round {
-	static final ResourceKey<Level> PLANET_A = planetKey("planet_a");
-	static final ResourceKey<Level> PLANET_B = planetKey("planet_b");
+	/** Only the automatic test changes these, because Minecraft's test mode can't load new dimensions. */
+	static ResourceKey<Level> PLANET_A = planetKey("planet_a");
+	static ResourceKey<Level> PLANET_B = planetKey("planet_b");
 	private static final int ENDING_TICKS = 160;
 	private static final int FALL_TICKS = 40;
 	private static final int COPIES_PER_TICK = 3;
