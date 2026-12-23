@@ -60,13 +60,13 @@ public final class Globe {
 			if (r > radius + 11) {
 				if (r >= radius + 14 && r < radius + 15.2) {
 					double c = noise(dx + dz * 0.5, dy * 2.1, dz - dx * 0.5, 3.2, 6) * 0.65 + noise(dx, dy, dz, 9.5, 7) * 0.35;
-					if (c > 0.585) set(x, y, z, CLOUD);
+					if (c > 0.60) set(x, y, z, CLOUD);
 				}
 				continue;
 			}
 			double h = height(dx, dy, dz), depth = radius + h - r, warm = warmth(dx, dy, dz);
 			if (depth < 0) {
-				if (r <= radius) set(x, y, z, warm < 0.13 && r > radius - 1.3 ? ICE : dy > 0.45 ? WATER : OCEAN);
+				if (r <= radius) set(x, y, z, warm < 0.13 && r > radius - 1.3 ? ICE : r < radius - 4.5 ? OCEAN : WATER);
 				continue;
 			}
 			short kind;

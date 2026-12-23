@@ -26,7 +26,7 @@ import java.util.stream.IntStream;
  */
 final class Earth {
 	private static final String[] NAMES = {"air", "grass_block", "moss_block", "dirt", "stone", "deepslate", "smooth_sandstone",
-			"snow_block", "packed_ice", "water", "blue_concrete", "white_stained_glass", "oak_log", "oak_log", "oak_log", "oak_leaves",
+			"snow_block", "packed_ice", "water", "blue_concrete", "white_concrete", "oak_log", "oak_log", "oak_log", "oak_leaves",
 			"spruce_log", "spruce_log", "spruce_log", "spruce_leaves", "coal_ore", "iron_ore", "deepslate_gold_ore",
 			"deepslate_diamond_ore", "glowstone", "crying_obsidian", "magma_block", "polished_deepslate", "smooth_red_sandstone"};
 
