@@ -31,7 +31,7 @@ public final class IncursionMod implements ModInitializer {
 	public static final String ID = "incursion";
 	public static final Logger LOG = LoggerFactory.getLogger(ID);
 
-	private static Round round;
+	private static Event round;
 	/** Teams picked before a round. Anyone who hasn't picked is on team A. */
 	private static final Map<UUID, Boolean> onTeamB = new HashMap<>();
 	/** Players who must be sent home with their own items as soon as they are alive. */
@@ -51,6 +51,18 @@ public final class IncursionMod implements ModInitializer {
 			UUID id = handler.player.getUUID();
 			boolean stillPlaying = round != null && round.hasPlayer(id);
 			if (!stillPlaying && PlayerVault.has(server, id)) goingHome.add(id);
+		});
+		ServerLifecycleEvents.SERVER_STARTED.register(server -> {
+			// The game closed or crashed in the middle of an incursion: put the land back first.
+			try {
+				WorldBackup left = WorldBackup.unfinished(server);
+				if (left != null) {
+					LOG.info("Restoring the land from an unfinished incursion");
+					left.restoreEverything();
+				}
+			} catch (Exception e) {
+				LOG.error("Could not restore the land from an unfinished incursion. The backup was kept", e);
+			}
 		});
 		ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
 			if (round != null) round.stopNow();
@@ -169,7 +181,17 @@ public final class IncursionMod implements ModInitializer {
 		}
 		try {
 			Path file = FabricLoader.getInstance().getConfigDir().resolve("incursion.properties");
-			round = new Round(server, starter, Config.load(file), seconds, onTeamB);
+			Config config = Config.load(file);
+			boolean own = config.mode().equals("world") || (config.mode().equals("auto") && !server.isDedicatedServer());
+			if (own) {
+				if (!starter.level().dimension().equals(net.minecraft.world.level.Level.OVERWORLD)) {
+					return fail(source, "Start this in the Overworld.");
+				}
+				if (PlayerVault.has(server, starter.getUUID())) return fail(source, "Your items from the last round are still being restored.");
+				round = new WorldRound(server, starter, config, seconds);
+				return say(source, "Saving your world first. Then look up.");
+			}
+			round = new Round(server, starter, config, seconds, onTeamB);
 		} catch (Exception e) {
 			LOG.error("Could not start an incursion", e);
 			return fail(source, "Could not start: " + e.getMessage());
@@ -180,7 +202,7 @@ public final class IncursionMod implements ModInitializer {
 	private static int strike(CommandSourceStack source, String planet, int radius) {
 		Boolean b = teamB(planet);
 		if (b == null) return fail(source, "Choose a or b.");
-		if (round == null || !round.strike(b, radius)) return fail(source, "Wait until the countdown is running.");
+		if (round == null || !round.strike(b, radius)) return fail(source, "Wait until the countdown is running. In your own world, only planet b can be hit.");
 		return say(source, "Test strike on planet " + (b ? "B" : "A") + ".");
 	}
 

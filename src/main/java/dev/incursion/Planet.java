@@ -21,7 +21,7 @@ final class Planet {
 	/** Chunks kept loaded and cleared in each direction. One more than the largest hanging world. */
 	static final int EDGE = 9;
 	/** Send to clients, but skip neighbour updates, drops, block-entity side effects and placement reactions. */
-	private static final int QUIET = 2 | 16 | 32 | 256 | 512;
+	static final int QUIET = 2 | 16 | 32 | 256 | 512;
 
 	final String letter;
 	final ServerLevel level;

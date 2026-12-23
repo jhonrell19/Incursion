@@ -90,7 +90,7 @@ public final class RuleTests {
 				"new settings are added and old ones kept");
 		Files.writeString(f, "radiusChunks=3\nheight=60\nenemyWorld=mirror\n");
 		Config old = Config.load(f);
-		check(old.radiusChunks() == 6 && old.height() == 60 && old.enemyWorld().equals("mirror") && old.equals(Config.load(f)),
+		check(old.radiusChunks() == 6 && old.height() == 60 && old.enemyWorld().equals("mirror") && old.mode().equals("auto") && old.equals(Config.load(f)),
 				"old settings move to the bigger worlds, own choices stay");
 		HangingEnd end = new HangingEnd(7, 160, 46, 48);
 		boolean tops = true, clear = true;
@@ -103,6 +103,32 @@ public final class RuleTests {
 		for (int x = -50; x <= 50; x++) if (Math.abs(x) < 3 || Math.abs(x) > 45) clear &= end.top(x, 0) < 10;
 		check(tops, "hanging land heights match its blocks");
 		check(pillars > 40 && clear, "there are pillars, but none on the rifts");
+		Files.writeString(f, "configVersion=3\nenemyWorld=end\nradiusChunks=3\n");
+		check(Config.load(f).enemyWorld().equals("mirror") && Config.load(f).radiusChunks() == 3, "the End-like world is replaced once");
+		Files.writeString(f, Files.readString(f).replace("enemyWorld=mirror", "enemyWorld=end"));
+		check(Config.load(f).enemyWorld().equals("end"), "but it can be chosen again");
+
+		long t = System.nanoTime();
+		Globe g = new Globe(92, 12345);
+		System.out.println("globe took " + (System.nanoTime() - t) / 1_000_000 + " ms");
+		int[] count = new int[Globe.KINDS];
+		int all = 0;
+		for (int z = -g.half; z < g.half; z++) for (int x = -g.half; x < g.half; x++) for (int y = -g.half; y < g.half; y++) {
+			count[g.get(x, y, z)]++;
+			if (g.get(x, y, z) != Globe.AIR) all++;
+		}
+		System.out.println("globe has " + all + " blocks " + java.util.Arrays.toString(count));
+		check(count[Globe.CORE] == 27, "the planet has a core");
+		int land = 0, sea = 0;
+		for (int i = 0; i < 5000; i++) {
+			double y = 1 - 2 * (i + 0.5) / 5000, a = i * 2.399963, q = Math.sqrt(1 - y * y);
+			if (g.height(Math.cos(a) * q, y, Math.sin(a) * q) > 0) land++; else sea++;
+		}
+		System.out.println("land " + land + " sea " + sea);
+		check(land > 1200 && sea > 1200, "the planet has both land and sea");
+		boolean shaft = true;
+		for (int y = -g.half; y < g.half; y++) shaft &= g.get(Globe.SHAFT_X, y, 0) == Globe.AIR;
+		check(shaft && g.get(Globe.SHAFT_X, 0, 0) == Globe.AIR, "the shaft goes all the way through");
 		System.out.println(passed + " rule checks passed");
 	}
 

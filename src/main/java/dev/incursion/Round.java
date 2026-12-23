@@ -26,7 +26,7 @@ import java.util.Set;
 import java.util.UUID;
 
 /** One incursion, from copying the land to sending everyone home. */
-final class Round {
+final class Round implements Event {
 	/** Only the automatic test changes these, because Minecraft's test mode can't load new dimensions. */
 	static ResourceKey<Level> PLANET_A = planetKey("universe_a");
 	static ResourceKey<Level> PLANET_B = planetKey("universe_b");
@@ -87,10 +87,10 @@ final class Round {
 		return ResourceKey.create(Registries.DIMENSION, Identifier.fromNamespaceAndPath(IncursionMod.ID, name));
 	}
 
-	boolean finished() { return stage == Stage.DONE; }
-	boolean hasPlayer(UUID id) { return players.containsKey(id) && (stage == Stage.RUNNING || stage == Stage.ENDING); }
+	public boolean finished() { return stage == Stage.DONE; }
+	public boolean hasPlayer(UUID id) { return players.containsKey(id) && (stage == Stage.RUNNING || stage == Stage.ENDING); }
 
-	void tick() throws IOException {
+	public void tick() throws IOException {
 		tick++;
 		switch (stage) {
 			case LOADING -> {
@@ -404,21 +404,21 @@ final class Round {
 				dimension, player.getScoreboardName(), x, y, z, yaw, pitch));
 	}
 
-	boolean strike(boolean planetB, int radius) {
+	public boolean strike(boolean planetB, int radius) {
 		if (stage != Stage.RUNNING) return false;
 		(planetB ? b : a).strike(radius);
 		return true;
 	}
 
 	/** Speeds up the countdown. Returns false when no countdown is running. */
-	boolean setSpeed(int speed) {
+	public boolean setSpeed(int speed) {
 		if (stage != Stage.RUNNING) return false;
 		this.speed = speed;
 		return true;
 	}
 
 	/** Only for players in the round, because only they have a backup of their items. */
-	boolean visit(ServerPlayer player, boolean planetB) {
+	public boolean visit(ServerPlayer player, boolean planetB) {
 		if (stage != Stage.RUNNING || !players.containsKey(player.getUUID())) return false;
 		Planet planet = planetB ? b : a;
 		teleport(player, planet, planet.home);
@@ -433,9 +433,9 @@ final class Round {
 	}
 	int hanging() { return aboveA == null ? 0 : aboveA.blocks(); }
 	int skyParts() { return overA == null ? 0 : overA.parts(); }
-	boolean running() { return stage == Stage.RUNNING; }
+	public boolean running() { return stage == Stage.RUNNING; }
 
-	String status() {
+	public String status() {
 		if (stage != Stage.RUNNING) return "Stage: " + stage.name().toLowerCase(Locale.ROOT);
 		return String.format(Locale.ROOT, "Impact in %s. Planet A: %.1f%% destroyed, core %d/27. Planet B: %.1f%% destroyed, core %d/27.",
 				RoundRules.clock(rules.totalTicks() - elapsed),
@@ -443,7 +443,7 @@ final class Round {
 	}
 
 	/** Ends the round right away. Leftover land is cleared when the next round starts. */
-	void stopNow() {
+	public void stopNow() {
 		if (stage == Stage.DONE) return;
 		releasePlayers(false);
 		shutDown();
@@ -468,7 +468,7 @@ final class Round {
 
 	// ---- messages ----
 
-	void tell(String text) {
+	public void tell(String text) {
 		for (ServerPlayer player : server.getPlayerList().getPlayers()) player.sendSystemMessage(Component.literal(text));
 	}
 	private void title(String big, String colour, String small) {

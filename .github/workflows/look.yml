@@ -3,7 +3,7 @@ name: pictures
 on:
   workflow_dispatch:
   push:
-    branches: ['phase-3']
+    branches: ['phase-4']
 jobs:
   look:
     runs-on: ubuntu-24.04

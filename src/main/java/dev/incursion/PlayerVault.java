@@ -36,6 +36,10 @@ final class PlayerVault {
 		return Files.exists(file(server, player));
 	}
 
+	static void discard(MinecraftServer server, UUID player) throws IOException {
+		Files.deleteIfExists(file(server, player));
+	}
+
 	static void save(ServerPlayer player) throws IOException {
 		MinecraftServer server = player.level().getServer();
 		player.closeContainer();

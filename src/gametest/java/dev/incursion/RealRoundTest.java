@@ -19,13 +19,15 @@ public final class RealRoundTest {
 	private Round round;
 	private int stage, waited;
 	private long started;
+	private WorldRound own;
+	private int middle, gold, pause;
 
 	private static void check(boolean ok, String what) {
 		if (!ok) throw new IllegalStateException("INCURSION-FAIL " + what);
 		IncursionMod.LOG.info("INCURSION-OK {}", what);
 	}
 
-	@GameTest(maxTicks = 6000)
+	@GameTest(maxTicks = 20000)
 	public void wholeRounds(GameTestHelper helper) throws Exception {
 		ServerLevel home = helper.getLevel();
 		MinecraftServer server = home.getServer();
@@ -67,11 +69,14 @@ public final class RealRoundTest {
 		Files.writeString(dir.resolve("d.properties"), "configVersion=3\nradiusChunks=4\nskyRadiusChunks=6\n");
 		Config hangingWorld = Config.load(dir.resolve("d.properties"));
 		round = new Round(server, player, config, 30, Map.of());
+		Files.writeString(dir.resolve("e.properties"), "configVersion=4\nplanetRadius=40\n");
+		Config ownWorld = Config.load(dir.resolve("e.properties"));
 		int[] parts = {0};
 		helper.onEachTick(() -> {
 			try {
 				if (++waited > 3000) throw new IllegalStateException("INCURSION-FAIL stuck at step " + stage + ", " + round.status());
 				if (!round.finished()) round.tick();
+				if (own != null && !own.finished()) own.tick();
 				switch (stage) {
 					case 0 -> {
 						if (!round.running()) return;
@@ -177,8 +182,91 @@ public final class RealRoundTest {
 							if (!a.getBlockState(new BlockPos(x, y, z)).isAir()) left++;
 						}
 						check(left == 0, "the hanging world is cleared afterwards");
-						IncursionMod.LOG.info("INCURSION-ALL-PASSED");
+						ground(server);
+						player.setPos(2000.5, 61, 2000.5);
+						own = new WorldRound(server, player, ownWorld, 200);
+						started = System.nanoTime();
 						stage = 10;
+						waited = 0;
+					}
+					case 10 -> {
+						if (!own.running()) return;
+						Earth earth = own.earth();
+						middle = earth.middle();
+						IncursionMod.LOG.info("INCURSION-OK saving the world and building the Earth took {} ticks and {} ms, {} blocks", waited,
+								(System.nanoTime() - started) / 1_000_000, earth.total());
+						check(earth.total() > 150_000 && earth.coreLeft() == 27, "another Earth stands in the player's own world");
+						check(WorldBackup.unfinished(server) != null, "the backup is noted on disk");
+						checkLand(home, "the land under it is untouched");
+						for (int i = 0; i < 3; i++) own.strike(true, 14);
+						home.setBlock(new BlockPos(2000, earth.landing(), 2000), Blocks.GOLD_BLOCK.defaultBlockState(), 3);
+						gold = earth.landing();
+						stage = 11;
+						waited = 0;
+					}
+					case 11 -> {
+						if (waited < 150) return;
+						check(own.earth().destroyedPercent() > 0.5, "blasting it counts: " + own.status());
+						own.setSpeed(20);
+						stage = 12;
+						waited = 0;
+					}
+					case 12 -> {
+						if (waited < 60) return;
+						own.setSpeed(1);
+						if (own.earth().isMoving() || waited < 80) return;
+						int now = own.earth().middle();
+						check(now < middle, "it sank by " + (middle - now) + " blocks");
+						check(home.getBlockState(new BlockPos(2000, now, 2000)).is(Blocks.CRYING_OBSIDIAN), "the core moved with it");
+						check(home.getBlockState(new BlockPos(2000, gold - (middle - now), 2000)).is(Blocks.GOLD_BLOCK), "so did a block built on it");
+						checkLand(home, "the land is still untouched");
+						for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++) for (int z = -1; z <= 1; z++) {
+							home.setBlock(new BlockPos(2000 + x, now + y, 2000 + z), Blocks.AIR.defaultBlockState(), 3);
+						}
+						stage = 13;
+						waited = 0;
+					}
+					case 13 -> {
+						if (!own.finished()) return;
+						check(sky(home) == 0, "after a win the planet is gone");
+						checkLand(home, "and the land is as it was");
+						check(WorldBackup.unfinished(server) == null, "the note is gone too");
+						own = new WorldRound(server, player, ownWorld, 30);
+						stage = 14;
+						waited = 0;
+					}
+					case 14 -> {
+						if (own.running()) own.setSpeed(20);
+						if (own.running() || own.earth() == null || own.status().contains("building")) return;
+						if (++pause < 100) return;
+						int holes = 0;
+						for (int x = -60; x < 60; x += 2) for (int z = -60; z < 60; z += 2) {
+							if (home.getBlockState(new BlockPos(2000 + x, 58, 2000 + z)).isAir()) holes++;
+						}
+						check(holes > 50, "the impact tears up the land: " + holes + " holes");
+						stage = 15;
+						waited = 0;
+					}
+					case 15 -> {
+						if (!own.finished()) return;
+						check(sky(home) == 0, "after a loss the planet is gone");
+						checkLand(home, "and the land is back, with the chest");
+						own = new WorldRound(server, player, ownWorld, 200);
+						stage = 16;
+						waited = 0;
+					}
+					case 16 -> {
+						if (!own.running()) return;
+						home.setBlock(new BlockPos(2010, 60, 2010), Blocks.AIR.defaultBlockState(), 3);
+						// Pretend the game crashed here and was opened again.
+						WorldBackup left = WorldBackup.unfinished(server);
+						check(left != null, "a crash leaves a backup");
+						left.restoreEverything();
+						check(sky(home) == 0, "after a crash the planet is gone");
+						checkLand(home, "and the land is back");
+						IncursionMod.LOG.info("INCURSION-ALL-PASSED");
+						own = null;
+						stage = 17;
 						helper.succeed();
 					}
 					default -> { }
@@ -190,6 +278,30 @@ public final class RealRoundTest {
 				throw new RuntimeException(e);
 			}
 		});
+	}
+
+	/** Flat land at y=60 with a filled chest, far from everything else. */
+	private static void ground(MinecraftServer server) {
+		Round.run(server, "execute in minecraft:overworld run forceload add 1872 1872 2127 2127");
+		for (int x = 1872; x < 2128; x += 16) for (int z = 1872; z < 2128; z += 16) {
+			Round.run(server, "fill " + x + " 40 " + z + " " + (x + 15) + " 60 " + (z + 15) + " minecraft:stone");
+		}
+		Round.run(server, "setblock 2003 61 2003 minecraft:chest{Items:[{Slot:0b,id:\"minecraft:diamond\",count:5}]}");
+	}
+	private static void checkLand(ServerLevel level, String what) {
+		boolean chest = level.getBlockEntity(new BlockPos(2003, 61, 2003)) instanceof net.minecraft.world.Container c && c.getItem(0).getCount() == 5;
+		int wrong = 0;
+		for (int x = 1890; x < 2110; x++) for (int z = 1890; z < 2110; z++) for (int y = 45; y <= 60; y += 5) {
+			if (!level.getBlockState(new BlockPos(x, y, z)).is(Blocks.STONE)) wrong++;
+		}
+		check(chest && wrong == 0, what + (wrong > 0 ? " (" + wrong + " wrong blocks)" : ""));
+	}
+	private static int sky(ServerLevel level) {
+		int n = 0;
+		for (int y = 62; y < 256; y++) for (int x = 1940; x < 2060; x++) for (int z = 1940; z < 2060; z++) {
+			if (!level.getBlockState(new BlockPos(x, y, z)).isAir()) n++;
+		}
+		return n;
 	}
 
 	private static int displays(ServerLevel level) {

@@ -11,20 +11,24 @@ import java.util.Properties;
 public record Config(int roundSeconds, int riftOpenPercent, int destroyPercent, boolean coreEnabled,
 		int radiusChunks, int depth, int height, boolean mirrorPlanetB, boolean disconnectOnImpact,
 		boolean skyPlanet, int skyPlanetRadius, int skyDetail, int orbitsPerRound, boolean screenShake,
-		String sky, String enemyWorld, int skyRadiusChunks, int startGap, int endGap, boolean fullHud) {
+		String sky, String enemyWorld, int skyRadiusChunks, int startGap, int endGap, boolean fullHud,
+		String mode, int planetRadius, int planetDestroyPercent) {
 
-	private static final int SETTINGS = 21, VERSION = 3;
+	private static final int SETTINGS = 24, VERSION = 4;
 
 	public static Config load(Path file) throws IOException {
 		Properties p = new Properties();
 		if (Files.exists(file)) {
 			try (Reader r = Files.newBufferedReader(file)) { p.load(r); }
 		}
-		if (number(p, "configVersion", 0, 0, 999) < VERSION && !p.isEmpty()) {
+		int version = number(p, "configVersion", 0, 0, 999);
+		// Version 4 no longer uses the End-like world unless someone asks for it.
+		if (version < 4) p.replace("enemyWorld", "end", "mirror");
+		if (version < 4) p.remove("configVersion");
+		if (version < 3 && !p.isEmpty()) {
 			// Version 3 has bigger worlds. Anything the player changed themselves is kept.
 			p.replace("radiusChunks", "3", "6");
 			p.replace("height", "48", "72");
-			p.remove("configVersion");
 		}
 		Config c = new Config(
 				number(p, "roundSeconds", 600, 30, 7200),
@@ -42,11 +46,14 @@ public record Config(int roundSeconds, int riftOpenPercent, int destroyPercent, 
 				number(p, "orbitsPerRound", 4, 0, 40),
 				bool(p, "screenShake", true),
 				choice(p, "sky", "world", "planet", "off"),
-				choice(p, "enemyWorld", "end", "mirror"),
+				choice(p, "enemyWorld", "mirror", "end"),
 				number(p, "skyRadiusChunks", 8, 3, 8),
 				number(p, "startGap", 84, 60, 130),
 				number(p, "endGap", 50, 30, 60),
-				bool(p, "fullHud", false));
+				bool(p, "fullHud", false),
+				choice(p, "mode", "auto", "world", "dimensions"),
+				number(p, "planetRadius", 92, 30, 94),
+				number(p, "planetDestroyPercent", 40, 1, 100));
 		// Also adds settings that are new since the file was made, and keeps the player's own values.
 		if (p.size() < SETTINGS) c.save(file);
 		return c;
@@ -57,6 +64,12 @@ public record Config(int roundSeconds, int riftOpenPercent, int destroyPercent, 
 		try (Writer w = Files.newBufferedWriter(file)) {
 			w.write("""
 					# Incursion settings. Changes apply to the next round.
+					# Where it happens: world (in your own world), dimensions (two separate copies, for servers)
+					# or auto (world in single player, dimensions on a server)
+					mode=%s
+					# Only for mode=world: size of the other Earth, 30 to 94, and how much must be destroyed
+					planetRadius=%d
+					planetDestroyPercent=%d
 					# Length of a round, 30 to 7200 seconds
 					roundSeconds=%d
 					# How much of the round passes before the rifts open, 0 to 95
@@ -86,7 +99,7 @@ public record Config(int roundSeconds, int riftOpenPercent, int destroyPercent, 
 					screenShake=%b
 					# What hangs over you: world (a whole world, upside down), planet (a small one that orbits) or off
 					sky=%s
-					# The other universe: end (pale land with dark pillars) or mirror (your own land, flipped)
+					# Only for mode=dimensions: mirror (your own land, flipped) or end (pale land with dark pillars)
 					enemyWorld=%s
 					# How far the hanging world reaches, in chunks, 3 to 8. Lower this first if the game lags
 					skyRadiusChunks=%d
@@ -96,7 +109,7 @@ public record Config(int roundSeconds, int riftOpenPercent, int destroyPercent, 
 					# Always show all three bars. If false, planets get a bar once they are damaged
 					fullHud=%b
 					configVersion=%d
-					""".formatted(roundSeconds, riftOpenPercent, destroyPercent, coreEnabled,
+					""".formatted(mode, planetRadius, planetDestroyPercent, roundSeconds, riftOpenPercent, destroyPercent, coreEnabled,
 					radiusChunks, depth, height, mirrorPlanetB, disconnectOnImpact,
 					skyPlanet, skyPlanetRadius, skyDetail, orbitsPerRound, screenShake,
 					sky, enemyWorld, skyRadiusChunks, startGap, endGap, fullHud, VERSION));
