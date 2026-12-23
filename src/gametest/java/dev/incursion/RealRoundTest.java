@@ -66,7 +66,7 @@ public final class RealRoundTest {
 		java.nio.file.Path dir = Files.createTempDirectory("incursion");
 		Files.writeString(dir.resolve("c.properties"), "configVersion=3\nradiusChunks=3\nsky=planet\nenemyWorld=mirror\n");
 		Config config = Config.load(dir.resolve("c.properties"));
-		Files.writeString(dir.resolve("d.properties"), "configVersion=3\nradiusChunks=4\nskyRadiusChunks=6\n");
+		Files.writeString(dir.resolve("d.properties"), "configVersion=4\nenemyWorld=end\nradiusChunks=4\nskyRadiusChunks=6\n");
 		Config hangingWorld = Config.load(dir.resolve("d.properties"));
 		round = new Round(server, player, config, 30, Map.of());
 		Files.writeString(dir.resolve("e.properties"), "configVersion=4\nplanetRadius=40\n");
