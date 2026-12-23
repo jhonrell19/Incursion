@@ -1,0 +1,29 @@
+name: probe
+on:
+  push:
+    branches: ['probe']
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-java@v5
+        with:
+          java-version: '25'
+          distribution: 'microsoft'
+      - run: chmod +x gradlew && ./gradlew classes -q
+      - run: |
+          J=$(find ~/.gradle/caches .gradle -name '*.jar' -path '*minecraft*' -size +15M | head -3 | tr '\n' ':')
+          echo "JARS $J"
+          p() { echo "== $1"; javap -cp "$J" -public $1 | grep -iE "$2" | head -40; }
+          p net.minecraft.world.level.Level 'time|clock|dark|bright|day'
+          p net.minecraft.server.level.ServerLevel 'time|clock|weather|chunk\(|light'
+          p net.minecraft.server.MinecraftServer 'dedicated|singleplayer|clock|save|gamerules|storage|worldpath'
+          p net.minecraft.world.clock.ServerClockManager '.'
+          p net.minecraft.world.clock.ClockManager '.'
+          p net.minecraft.world.clock.WorldClocks '.'
+          p net.minecraft.world.level.gamerules.GameRules 'time|weather|spawn|modif|drops'
+          p net.minecraft.server.commands.TimeCommand '.'
+          p net.minecraft.world.level.chunk.LevelChunkSection '.'
+          p net.minecraft.core.Registry 'getvalue|getkey|getoptional'
+          javap -cp "$J" -p -constants -c net.minecraft.server.commands.TimeCommand | grep -E 'String ' | head -40
